@@ -25,6 +25,4 @@ Thumbs.db
 *.db
 
 # Uploaded files (never commit user data)
-data/uploads/*
-!data/uploads/.gitkeep
-data/*.db
+data/
