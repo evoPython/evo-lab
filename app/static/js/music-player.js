@@ -46,6 +46,18 @@
   const audio = document.getElementById('phone-audio'); // absent on the mini bar (dashboard) — laptop-only there
   const seekbar = document.getElementById('np-seekbar');
 
+  // Helper to toggle play/pause SVG icons
+  function setPlayPauseIcon(isPlaying) {
+    const btn = document.getElementById('np-toggle');
+    if (!btn) return;
+    const playIcon = btn.querySelector('.icon-play');
+    const pauseIcon = btn.querySelector('.icon-pause');
+    if (playIcon && pauseIcon) {
+      playIcon.style.display = isPlaying ? 'none' : '';
+      pauseIcon.style.display = isPlaying ? '' : 'none';
+    }
+  }
+
   function fmtTime(sec) {
     if (sec == null || isNaN(sec)) return '0:00';
     sec = Math.max(0, Math.floor(sec));
@@ -276,12 +288,12 @@
     });
     el.addEventListener('play', () => {
       if (el !== activePhoneAudio()) return;
-      document.getElementById('np-toggle').innerHTML = '&#10074;&#10074;';
+      setPlayPauseIcon(true);
       reportPhoneStatus(true);
     });
     el.addEventListener('pause', () => {
       if (el !== activePhoneAudio()) return;
-      document.getElementById('np-toggle').innerHTML = '&#9654;';
+      setPlayPauseIcon(false);
       reportPhoneStatus(true);
     });
     el.addEventListener('ended', () => {
@@ -431,7 +443,7 @@
     if (dl) dl.style.display = 'none';
     document.getElementById('np-title').textContent = title || filename;
     document.getElementById('np-artist').textContent = uploader || '';
-    document.getElementById('np-toggle').innerHTML = '&#10074;&#10074;';
+    setPlayPauseIcon(true);
 
     startTrackPlayback(filename, title, crossfadingIn);
   }
