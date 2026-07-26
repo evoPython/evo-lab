@@ -8,3 +8,5 @@ pyxdg
 requests
 yt-dlp
 mutagen
+waitress
+bs4
