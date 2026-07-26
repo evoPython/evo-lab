@@ -341,6 +341,20 @@
   filter: none;
   transform: none;
 }
+/* SVG icons inside the play/pause button: ensure consistent sizing,
+   centering, and crisp rendering across devices. */
+.music-player__btn--main svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+@media (max-width: 768px) {
+  .music-player__btn--main svg {
+    width: 20px;
+    height: 20px;
+  }
+}
 
 .music-player__btn--stop {
   color: var(--text-faint);

@@ -526,10 +526,15 @@
   function resetNowPlayingUI() {
     document.getElementById('np-title').textContent = 'Nothing playing';
     document.getElementById('np-artist').textContent = '';
-    document.getElementById('np-toggle').innerHTML = '&#9654;';
+    setPlayPauseIcon(false);
     seekbar.value = 0;
     document.getElementById('np-position').textContent = '0:00';
     document.getElementById('np-duration').textContent = '0:00';
+    // Hide lyrics and queue buttons when nothing is playing
+    const lyricsBtn = document.getElementById('np-lyrics');
+    const queueWrap = document.getElementById('music-queue-wrap');
+    if (lyricsBtn) lyricsBtn.style.display = 'none';
+    if (queueWrap) queueWrap.style.display = 'none';
   }
 
   // --- Next / Previous ---
@@ -814,13 +819,18 @@
 
   function applyNowPlaying(s) {
     const downloadBtn = document.getElementById('np-download');
+    const lyricsBtn = document.getElementById('np-lyrics');
+    const queueWrap = document.getElementById('music-queue-wrap');
 
     if (s.source === 'music-tool') {
       current = { filename: s.filename, title: s.title };
       const match = window.library.find(t => t.filename === s.filename);
       document.getElementById('np-title').textContent = s.title || s.filename;
       document.getElementById('np-artist').textContent = (match && match.uploader) || '';
+      // Local music: show lyrics and queue buttons, hide download
       if (downloadBtn) downloadBtn.style.display = 'none';
+      if (lyricsBtn) lyricsBtn.style.display = '';
+      if (queueWrap) queueWrap.style.display = '';
       setReadOnlyMode(false);
       applyTransportState(s);
       startStatusPolling();
@@ -830,17 +840,23 @@
     if (s.source === 'laptop-media') {
       document.getElementById('np-title').textContent = s.title;
       document.getElementById('np-artist').textContent = [s.artist, s.album].filter(Boolean).join(' \u00b7 ');
+      // Non-local music: hide lyrics and queue buttons, show download
       if (downloadBtn) {
         downloadBtn.style.display = '';
         downloadBtn.disabled = false;
         downloadBtn.textContent = 'Download to library';
       }
+      if (lyricsBtn) lyricsBtn.style.display = 'none';
+      if (queueWrap) queueWrap.style.display = 'none';
       setReadOnlyMode(true);
       applyTransportState(s);
       return;
     }
 
+    // Other/unknown source: hide all extra buttons
     if (downloadBtn) downloadBtn.style.display = 'none';
+    if (lyricsBtn) lyricsBtn.style.display = 'none';
+    if (queueWrap) queueWrap.style.display = 'none';
     setReadOnlyMode(false);
     resetNowPlayingUI();
   }
@@ -977,7 +993,11 @@
   }
 
   if (queueTrigger && queuePanel) {
-    queueTrigger.addEventListener('click', () => { queuePanelOpen ? closeQueuePanel() : openQueuePanel(); });
+    // Queue button may be hidden for non-local sources — only enable if visible
+    queueTrigger.addEventListener('click', () => {
+      if (queueTrigger.offsetParent === null) return; // element is hidden via display:none
+      queuePanelOpen ? closeQueuePanel() : openQueuePanel();
+    });
     queuePanel.addEventListener('click', e => {
       const item = e.target.closest('.music-queue__item');
       if (!item || readOnlyMode) return;
