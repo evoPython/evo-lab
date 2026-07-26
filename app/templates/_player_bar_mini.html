@@ -19,6 +19,13 @@
         <button class="music-player__btn music-player__btn--main" id="np-toggle" aria-label="Play or pause">&#9654;</button>
         <button class="music-player__btn" id="np-next" aria-label="Next track">&#9197;</button>
         <button class="music-player__btn music-player__btn--stop" id="np-stop" aria-label="Stop">&#9632;</button>
+        <div class="music-queue music-queue--mini" id="music-queue-wrap">
+          <button class="music-player__btn" id="np-queue-trigger" type="button" aria-haspopup="true" aria-expanded="false" aria-label="View queue">&#9776;</button>
+          <div class="music-queue__panel" id="np-queue-panel" hidden>
+            <div class="music-queue__head" id="np-queue-label">Nothing queued</div>
+            <div class="music-queue__list" id="np-queue-list"></div>
+          </div>
+        </div>
       </div>
       <div class="music-player__seek">
         <span class="music-player__time mono" id="np-position">0:00</span>

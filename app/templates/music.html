@@ -56,11 +56,10 @@
 <div class="music-scroll-spacer" aria-hidden="true"></div>
 <div class="music-toasts" id="music-toasts" aria-live="polite"></div>
 
-{% include "_player_bar.html" %}
-
 <script>
 // Playback, output-mode, next/prev, and cross-device sync all live in
-// the shared static/js/music-player.js (loaded by _player_bar.html),
+// the shared static/js/music-player.js (loaded by _player_bar.html,
+// included below via the player_bar block),
 // which owns window.library / window.loadLibrary / window.playTrack.
 // This page's script only handles search + the library list UI.
 let pendingDownloads = [];   // [{ key, title, uploader, status: 'downloading'|'error', message }]
@@ -273,6 +272,9 @@ function renderLibraryManagePanel(t) {
     </div>`;
 }
 
+// Lyrics now live on their own dedicated page (see lyrics.html, and the
+// "Lyrics" button in the shared player bar) rather than in this panel.
+
 function pendingStatusHtml(p) {
   if (p.status === 'error') {
     return 'Download failed' + (p.message ? ': ' + escapeHtml(p.message) : '');
@@ -332,7 +334,7 @@ document.getElementById('library-list').addEventListener('click', e => {
     panel.classList.toggle('is-open', willOpen);
     btn.setAttribute('aria-expanded', String(willOpen));
   } else if (action === 'lib-manage') {
-    manageTrack = manageTrack === filename ? null : filename;
+    manageTrack = (manageTrack === filename) ? null : filename;
     renderLibrary();
   } else if (action === 'lib-cancel') {
     manageTrack = null;
@@ -610,7 +612,7 @@ async function playPlaylist(id, mode) {
   const data = await res.json();
   if (data.status === 'error') { alert(data.message); return; }
   if (!data.tracks.length) { alert('This playlist is empty — add some songs first.'); return; }
-  window.playQueue(data.tracks, mode);
+  window.playQueue(data.tracks, mode, data.name);
   playingFilename = null; // whole queue, not one library row — clear the single-row highlight
   renderLibrary();
   toast(`Playing "${data.name}" (${mode}).`);
@@ -723,3 +725,5 @@ loadPlaylists();
 </script>
 </main>
 {% endblock %}
+
+{% block player_bar %}{% include "_player_bar.html" %}{% endblock %}

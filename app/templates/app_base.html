@@ -98,6 +98,13 @@
     {% block content %}{% endblock %}
   </div>
 
+  <!-- Player bar only renders on /media/music and /media/music/lyrics,
+       which override this block with the full bar (_player_bar.html).
+       Crossfading/queueing itself now runs server-side (music_player.py),
+       so it no longer needs a bar/poll loop open on every page to keep
+       going. -->
+  {% block player_bar %}{% endblock %}
+
   <script src="{{ url_for('static', filename='script.js') }}"></script>
   <script>
     function toggleNav() {

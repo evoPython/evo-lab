@@ -209,9 +209,14 @@
   right: 0;
   bottom: 0;
   z-index: 40;
+  /* translucent so the backdrop blur is actually visible, with a
+     solid fallback for browsers without color-mix()/backdrop-filter */
   background: var(--bg-soft);
+  background: color-mix(in srgb, var(--bg-soft) 88%, transparent);
   border-top: 1px solid var(--border);
-  backdrop-filter: blur(8px);
+  box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 @media (min-width: 900px) {
   .music-player { left: var(--sidenav-w); }
@@ -230,21 +235,21 @@
 .music-player__track {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 .music-player__art {
   flex-shrink: 0;
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
   border-radius: var(--radius-sm);
-  background: var(--panel);
+  background: linear-gradient(155deg, var(--accent-soft), var(--panel) 65%);
   border: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-faint);
-  font-size: 18px;
+  color: var(--accent-dim);
+  font-size: 19px;
 }
 .music-player__trackinfo {
   min-width: 0;
@@ -273,55 +278,150 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   min-width: 0;
 }
 .music-player__transport {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 8px;
 }
+
+/* Every transport button shares one comfortable, thumb-friendly hit
+   target (44px is the accessibility-recommended minimum), regardless
+   of how big its glyph looks — the circle, not the icon, is the
+   target. The glyphs themselves are sized up well past the button's
+   own font-size default since the ⏮/⏭ dingbats render quite small
+   and light at normal text size. */
 .music-player__btn {
   background: none;
   border: none;
   color: var(--text-dim);
-  font-size: 16px;
+  font-size: 20px;
   line-height: 1;
-  padding: 6px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
   cursor: pointer;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+  transition: color 0.15s ease, background 0.15s ease, transform 0.12s ease;
 }
 .music-player__btn:hover { color: var(--text); background: var(--panel-hover); }
-.music-player__btn:active { transform: scale(0.92); }
+.music-player__btn:active { transform: scale(0.9); }
+.music-player__btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.music-player__btn:disabled { opacity: 0.35; cursor: default; }
+.music-player__btn:disabled:hover { background: none; color: var(--text-dim); }
+
+/* Main play/pause button: the one accent-filled button in the bar,
+   same color as the seekbar thumb/fill, so it visually reads as the
+   "one important button" it is — flat, no shadow/glow. The negative
+   letter-spacing pulls in the pause glyph's two bars, which otherwise
+   render with an oddly wide gap between them at this size. */
 .music-player__btn--main {
+  width: 44px;
+  height: 44px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 19px;
+  letter-spacing: -2px;
+}
+.music-player__btn--main:hover {
+  background: var(--accent);
+  filter: brightness(1.08);
+}
+.music-player__btn--main:active { transform: scale(0.95); }
+.music-player__btn--main:disabled {
+  background: var(--border-strong);
+  filter: none;
+  transform: none;
+}
+
+.music-player__btn--stop {
+  color: var(--text-faint);
+  font-size: 14px;
   width: 34px;
   height: 34px;
-  background: var(--text);
-  color: var(--bg);
-  font-size: 14px;
 }
-.music-player__btn--main:hover { background: var(--text); opacity: 0.9; }
-.music-player__btn:disabled { opacity: 0.35; cursor: default; }
-.music-player__btn--stop { color: var(--text-faint); font-size: 11px; }
+.music-player__btn--stop:hover { color: var(--danger); background: var(--panel-hover); }
 
 .music-player__seek {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
   max-width: 520px;
 }
 .music-player__time {
   color: var(--text-faint);
   font-size: 11px;
-  min-width: 32px;
+  min-width: 34px;
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
-.music-player__seek input[type="range"] { flex: 1; }
+
+/* The actual <input type="range"> is stretched to fill this box and
+   made fully transparent, including its native thumb (see the input
+   rules further down) — it's only there for native drag/click/
+   keyboard seeking. Everything actually visible — the two track bars
+   plus the thumb dot — is drawn separately underneath/alongside it,
+   as plain elements positioned with `width`/`left`, since those
+   animate reliably; a native thumb's position doesn't. */
+.music-player__track-wrap {
+  position: relative;
+  flex: 1;
+  height: 20px;
+  display: flex;
+  align-items: center;
+}
+.music-player__track-base,
+.music-player__track-fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 4px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+.music-player__track-base {
+  right: 0;
+  background: var(--border-strong);
+}
+.music-player__track-fill {
+  width: 0%;
+  background: var(--accent);
+  transition: width 0.3s var(--ease);
+}
+.music-player__track-thumb {
+  position: absolute;
+  left: 0%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: left 0.3s var(--ease), transform 0.12s ease;
+}
+.music-player__track-wrap:hover .music-player__track-thumb,
+.music-player__track-wrap:focus-within .music-player__track-thumb {
+  transform: translate(-50%, -50%) scale(1.15);
+}
+.music-player__track-fill.is-scrubbing,
+.music-player__track-thumb.is-scrubbing { transition: none; }
+.music-player__track-wrap:hover .music-player__track-base,
+.music-player__track-wrap:hover .music-player__track-fill,
+.music-player__track-wrap:focus-within .music-player__track-base,
+.music-player__track-wrap:focus-within .music-player__track-fill {
+  height: 6px;
+}
 
 /* -- right: output / volume / save -- */
 .music-player__side {
@@ -351,18 +451,26 @@
       "track   transport"
       "seek    seek"
       "side    side";
-    gap: 4px 10px;
-    padding: 8px 14px 10px;
+    gap: 6px 10px;
+    padding: 10px 14px 12px;
     min-height: unset;
   }
   .music-player__track { grid-area: track; }
   .music-player__center { grid-area: seek; }
-  .music-player__transport { grid-area: transport; gap: 6px; }
+  .music-player__transport { grid-area: transport; gap: 4px; }
   .music-player__seek { max-width: none; }
+
+  /* buttons stay full comfortable touch size on mobile — this is
+     precisely the context where a cramped tap target hurts most —
+     and the glyphs scale up with them so they don't shrink into the
+     middle of a now-larger circle */
+  .music-player__btn { width: 40px; height: 40px; font-size: 22px; }
+  .music-player__btn--main { width: 46px; height: 46px; font-size: 21px; }
 
   .music-player__side { grid-area: side; justify-content: space-between; }
   .music-output { flex: 1; }
-  .music-output button { flex: 1; padding: 6px 4px; font-size: 12px; }
+  .music-output__trigger { width: 100%; justify-content: center; padding: 8px 4px; font-size: 12px; }
+  .music-output__menu { right: auto; left: 0; }
   .music-player__volume-wrap { display: none; }
   .music-player__btn--stop { display: none; }
 }
@@ -371,6 +479,9 @@
   .music-player__art { width: 32px; height: 32px; font-size: 14px; }
   .music-player__title { font-size: 13px; }
   .music-player__artist { font-size: 11px; }
+  .music-player__transport { gap: 2px; }
+  .music-player__btn { width: 36px; height: 36px; font-size: 20px; }
+  .music-player__btn--main { width: 42px; height: 42px; font-size: 19px; }
 }
 
 /* ---- mini variant (dashboard.html): transport + seek only ---- */
@@ -378,28 +489,347 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
 }
 
-input[type="range"] {
+/* The range input itself is fully transparent — it only supplies
+   native drag/click/keyboard seeking and the visible thumb. The
+   track it would normally paint is invisible; .music-player__track-base
+   and .music-player__track-fill (see above) are what's actually
+   drawn, stacked underneath it inside .music-player__track-wrap. */
+.music-player__track-wrap input[type="range"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
   -webkit-appearance: none;
   appearance: none;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--border-strong);
+  background: transparent;
   outline: none;
+  cursor: pointer;
 }
-input[type="range"]::-webkit-slider-thumb {
+.music-player__track-wrap input[type="range"]::-webkit-slider-runnable-track {
+  background: transparent;
+  height: 4px;
+}
+.music-player__track-wrap input[type="range"]::-moz-range-track {
+  background: transparent;
+  height: 4px;
+}
+.music-player__track-wrap input[type="range"]::-moz-range-progress {
+  background: transparent;
+  height: 4px;
+}
+/* The native thumb stays present (so it keeps supplying the actual
+   drag/click hit target and default a11y behavior) but invisible —
+   .music-player__track-thumb above is what's actually seen and what
+   gets animated. */
+.music-player__track-wrap input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--accent);
+  background: transparent;
+  opacity: 0;
   cursor: pointer;
+  margin-top: 0;
 }
-input[type="range"]::-moz-range-thumb {
+.music-player__track-wrap input[type="range"]::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border: none;
   border-radius: 50%;
-  background: var(--accent);
+  background: transparent;
+  opacity: 0;
   cursor: pointer;
+}
+.music-player__track-wrap input[type="range"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .music-player__track-fill,
+  .music-player__track-thumb { transition: none; }
+}
+
+/* Lyrics panel: minimal, functionality-first styling nested inside
+   the same manage-song panel used for title/uploader edits. */
+.lyrics-panel:empty { margin: 0; }
+.lyrics-panel {
+  margin-top: 14px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.lyrics-body {
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  color: var(--text-dim, inherit);
+  margin: 0;
+}
+.lyrics-line {
+  padding: 2px 0;
+  opacity: 0.6;
+}
+.lyrics-line.is-active {
+  opacity: 1;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+/* Dedicated lyrics page (lyrics.html): a bigger, full-height,
+   left-aligned version of the same panel styling above — an Apple-
+   Music-style lyrics view. Font stays the site's own display font
+   (--font-display), just set large. The active line lifts slightly
+   and glows instead of relying on a left border, so nothing about
+   the line's box shifts the lines around it. */
+.lyrics-page__stage {
+  min-height: 50vh;
+  position: relative;
+}
+.lyrics-page__body {
+  max-height: none;
+  padding: 24px 4px 140px;
+  text-align: left;
+  max-width: 640px;
+}
+.lyrics-page__body .lyrics-body {
+  font-size: clamp(1.1rem, 3vw, 1.4rem);
+  line-height: 1.35;
+}
+.lyrics-page__body .lyrics-line {
+  position: relative;
+  font-size: clamp(1.1rem, 3vw, 1.4rem);
+  line-height: 1.35;
+  font-weight: 700;
+  padding: 9px 0;
+  margin: 0;
+  color: var(--text-dim);
+  opacity: 0.4;
+  transform-origin: left center;
+  transform: scale(0.98);
+  transition:
+    opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  /* entrance: each line fades/slides up into place as lyrics load,
+     staggered per-line via --i (set inline by the page script) */
+  animation: lyrics-line-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 35ms);
+}
+.lyrics-page__body .lyrics-line.is-active {
+  opacity: 1;
+  color: var(--accent);
+  transform: scale(1.04);
+  text-shadow: 0 0 18px var(--accent-soft-2), 0 0 2px var(--accent-soft);
+  animation: lyrics-line-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards,
+             lyrics-active-glow 2.4s ease-in-out infinite;
+}
+
+/* Timestamped lyrics only: tighter vertical gap between lines than
+   the untimed fallback below (which keeps the normal 9px rhythm
+   since it has no line-by-line highlight to visually anchor on).
+   line-height itself stays at the original 1.35 — this only closes
+   up the padding between one line and the next. */
+.lyrics-body--timed .lyrics-line {
+  padding: 4.5px 0;
+  cursor: pointer;
+}
+.lyrics-body--timed .lyrics-line:hover {
+  opacity: 0.85;
+}
+
+/* Untimed fallback: no timestamps means no line is ever "active", so
+   render every line at full brightness/weight instead of the dimmed
+   0.4-opacity resting state timed lines use — otherwise the whole
+   page reads as permanently faded out. */
+.lyrics-page__body .lyrics-line--plain {
+  opacity: 1;
+  color: var(--text);
+  transform: scale(1);
+}
+.lyrics-page__body .lyrics-line--blank {
+  padding: 4px 0;
+}
+
+@keyframes lyrics-line-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+}
+@keyframes lyrics-active-glow {
+  0%, 100% { text-shadow: 0 0 18px var(--accent-soft-2), 0 0 2px var(--accent-soft); }
+  50%      { text-shadow: 0 0 28px var(--accent-soft-2), 0 0 6px var(--accent-soft); }
+}
+
+/* Instrumental / gap marker — stands in for stretches between
+   timestamps with no lyric line (intros, solos, breakdowns). Dots
+   pulse gently, brightening like the rest of the active line does,
+   with no font-size change either. */
+.lyrics-page__body .lyrics-line.lyrics-gap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+}
+.lyrics-gap__note {
+  display: inline-block;
+  font-size: 1rem;
+  color: var(--text-faint);
+  animation: lyrics-gap-pulse 1.2s ease-in-out infinite;
+}
+.lyrics-gap__note:nth-child(2) { animation-delay: 0.15s; }
+.lyrics-gap__note:nth-child(3) { animation-delay: 0.3s; }
+.lyrics-page__body .lyrics-line.lyrics-gap.is-active .lyrics-gap__note {
+  color: var(--accent);
+}
+@keyframes lyrics-gap-pulse {
+  0%, 100% { transform: translateY(0); opacity: 0.4; }
+  50% { transform: translateY(-3px); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-page__body .lyrics-line,
+  .lyrics-page__body .lyrics-line.is-active,
+  .lyrics-gap__note {
+    animation: none !important;
+    transition: opacity 0.2s ease, color 0.2s ease !important;
+  }
+}
+
+/* ---- output selector: Laptop / Phone / Both as a popup menu ---- */
+.music-output {
+  position: relative;
+}
+.music-output__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.music-output__chev {
+  font-size: 10px;
+  color: var(--text-faint);
+  transition: transform 0.15s ease;
+}
+.music-output__trigger[aria-expanded="true"] .music-output__chev {
+  transform: rotate(180deg);
+}
+.music-output__menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 61;
+  min-width: 140px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.music-output__menu[hidden] { display: none; }
+.music-output__menu button {
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  font-size: var(--fs-base);
+  background: transparent;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.music-output__menu button:hover, .music-output__menu button:focus-visible {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+.music-output__menu button.is-active { color: var(--accent); }
+.music-output__check { opacity: 0; font-size: 12px; }
+.music-output__menu button.is-active .music-output__check { opacity: 1; }
+
+@media (max-width: 720px) {
+  .music-output__menu { min-width: 130px; }
+}
+
+/* ---- queue viewer: playlist or ambient auto-queue, as a popup panel ---- */
+.music-queue {
+  position: relative;
+}
+.music-queue__panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 61;
+  width: 300px;
+  max-width: calc(100vw - 32px);
+  max-height: 340px;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  padding: 8px;
+}
+.music-queue__panel[hidden] { display: none; }
+.music-queue__head {
+  font-size: var(--fs-sm);
+  color: var(--text-faint);
+  padding: 4px 8px 8px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px;
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+}
+.music-queue__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.music-queue__item:hover, .music-queue__item:focus-visible { background: var(--panel-hover); }
+.music-queue__item.is-current { background: var(--accent-soft); }
+.music-queue__item.is-current .music-queue__title { color: var(--accent); }
+.music-queue__item.is-past { opacity: 0.5; }
+.music-queue__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-base);
+  color: var(--text);
+}
+.music-queue__meta {
+  font-size: var(--fs-sm);
+  color: var(--text-faint);
+  flex-shrink: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.music-queue__empty {
+  padding: 16px 8px;
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+/* mini bar: trigger sits among the transport buttons, so the panel
+   opens centered under it rather than pinned to the bar's right edge
+   (which would run off-screen since the transport row is centered) */
+.music-queue--mini .music-queue__panel {
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+@media (max-width: 720px) {
+  .music-queue__panel { width: 260px; }
 }

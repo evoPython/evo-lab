@@ -4,6 +4,7 @@
 
     <div class="music-player__track">
       <span class="music-player__art" aria-hidden="true">&#9835;</span>
+
       <div class="music-player__trackinfo">
         <span class="music-player__title" id="np-title">Nothing playing</span>
         <span class="music-player__artist" id="np-artist"></span>
@@ -12,29 +13,228 @@
 
     <div class="music-player__center">
       <div class="music-player__transport">
-        <button class="music-player__btn" id="np-prev" aria-label="Previous track">&#9198;</button>
-        <button class="music-player__btn music-player__btn--main" id="np-toggle" aria-label="Play or pause">&#9654;</button>
-        <button class="music-player__btn" id="np-next" aria-label="Next track">&#9197;</button>
+        <button class="music-player__btn" id="np-prev" aria-label="Previous track">
+          &#9198;
+        </button>
+
+        <button class="music-player__btn music-player__btn--main" id="np-toggle" aria-label="Play or pause">
+          &#9654;
+        </button>
+
+        <button class="music-player__btn" id="np-next" aria-label="Next track">
+          &#9197;
+        </button>
       </div>
+
       <div class="music-player__seek">
         <span class="music-player__time mono" id="np-position">0:00</span>
-        <input type="range" id="np-seekbar" min="0" max="100" value="0" step="1" aria-label="Seek">
+
+        <div class="music-player__track-wrap">
+          <div class="music-player__track-base" aria-hidden="true"></div>
+          <div class="music-player__track-fill" id="np-seek-fill" aria-hidden="true"></div>
+          <div class="music-player__track-thumb" id="np-seek-thumb" aria-hidden="true"></div>
+          <input
+            type="range"
+            id="np-seekbar"
+            min="0"
+            max="100"
+            value="0"
+            step="1"
+            aria-label="Seek">
+        </div>
+
         <span class="music-player__time mono" id="np-duration">0:00</span>
       </div>
     </div>
 
     <div class="music-player__side">
-      <button class="btn btn--sm btn--primary" id="np-download" style="display:none;">Save to library</button>
-      <div class="music-output" id="output-select">
-        <button class="btn btn--sm is-active" data-output="laptop">Laptop</button>
-        <button class="btn btn--sm" data-output="phone">Phone</button>
-        <button class="btn btn--sm" data-output="both">Both</button>
+
+      <a
+        class="btn btn--sm btn--ghost"
+        id="np-lyrics"
+        href="/media/music/lyrics">
+        Lyrics
+      </a>
+      <script>
+        // On the lyrics page itself, this button's job flips: instead
+        // of taking you TO lyrics (you're already here), it takes you
+        // back to the library.
+        (function () {
+          const isLyricsPage = /\/media\/music\/lyrics\/?$/.test(window.location.pathname);
+          if (!isLyricsPage) return;
+          const btn = document.getElementById('np-lyrics');
+          if (!btn) return;
+          btn.href = '/media/music';
+          btn.textContent = '\u2190 Music';
+          btn.setAttribute('aria-label', 'Back to music library');
+        })();
+      </script>
+
+      <button
+        class="btn btn--sm btn--primary"
+        id="np-download"
+        style="display:none;">
+        Save to library
+      </button>
+
+      <!-- Queue viewer -->
+      <div class="music-queue" id="music-queue-wrap">
+        <button
+          class="btn btn--sm btn--ghost"
+          id="np-queue-trigger"
+          type="button"
+          aria-haspopup="true"
+          aria-expanded="false"
+          aria-label="View queue">
+          Queue
+        </button>
+        <div class="music-queue__panel" id="np-queue-panel" hidden>
+          <div class="music-queue__head" id="np-queue-label">Nothing queued</div>
+          <div class="music-queue__list" id="np-queue-list"></div>
+        </div>
       </div>
-      <button class="music-player__btn music-player__btn--stop" id="np-stop" aria-label="Stop">&#9632;</button>
+
+      <!-- Output selector -->
+      <div class="music-output" id="output-select">
+
+        <button
+          class="btn btn--sm music-output__trigger"
+          id="output-trigger"
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded="false">
+          <span id="output-trigger-label">Laptop</span>
+          <span class="music-output__arrow" aria-hidden="true">▾</span>
+        </button>
+
+        <div
+          class="music-output__menu"
+          id="output-menu"
+          role="menu"
+          hidden>
+
+          <button
+            class="btn btn--sm is-active"
+            type="button"
+            data-output="laptop"
+            role="menuitem">
+            <span>Laptop</span>
+          </button>
+
+          <button
+            class="btn btn--sm"
+            type="button"
+            data-output="phone"
+            role="menuitem">
+            <span>Phone</span>
+          </button>
+
+          <button
+            class="btn btn--sm"
+            type="button"
+            data-output="both"
+            role="menuitem">
+            <span>Both</span>
+          </button>
+
+        </div>
+      </div>
+
+      <button
+        class="music-player__btn music-player__btn--stop"
+        id="np-stop"
+        aria-label="Stop">
+        &#9632;
+      </button>
+
     </div>
 
   </div>
 </div>
 
 <audio id="phone-audio" preload="none"></audio>
+
+<script>
+  // Paints the seekbar's "played" portion (and the visible thumb dot)
+  // as elements separate from the native range input, which stays
+  // fully transparent and is only there for its native drag/click/
+  // keyboard seeking behavior. Two reasons for the split:
+  //  1. A native thumb's on-screen position isn't something CSS can
+  //     transition at all, no matter what — so a custom, absolutely
+  //     positioned dot is the only way to animate it moving.
+  //  2. Animating a plain `width`/`left` this way is far more
+  //     reliably supported across browsers than baking a fill into
+  //     the input's own track paint.
+  //
+  // music-player.js drives #np-seekbar's value directly, so rather
+  // than duplicating its playback logic here, we intercept the
+  // standard `.value =` setter on this one element and repaint
+  // whenever it changes — this works no matter which script ends up
+  // updating the bar, and also covers ordinary user interaction via
+  // the 'input' event.
+  (function () {
+    const seek = document.getElementById('np-seekbar');
+    const fill = document.getElementById('np-seek-fill');
+    const thumb = document.getElementById('np-seek-thumb');
+    if (!seek || !fill || !thumb) return;
+
+    function paint() {
+      const min = parseFloat(seek.min) || 0;
+      const max = parseFloat(seek.max) || 100;
+      const val = parseFloat(seek.value) || 0;
+      const pct = max > min ? Math.min(100, Math.max(0, ((val - min) / (max - min)) * 100)) : 0;
+      fill.style.width = pct + '%';
+      thumb.style.left = pct + '%';
+    }
+
+    const valueDescriptor =
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(seek), 'value') ||
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+
+    Object.defineProperty(seek, 'value', {
+      configurable: true,
+      enumerable: true,
+      get() { return valueDescriptor.get.call(this); },
+      set(v) { valueDescriptor.set.call(this, v); paint(); }
+    });
+
+    // A single click-to-seek should still animate smoothly to the new
+    // spot — only an actual drag (the pointer moving while down, which
+    // fires a second 'input' before it's released) should snap 1:1
+    // with no easing, or the dot would visibly lag behind the pointer.
+    let pointerDown = false;
+    let inputsThisGesture = 0;
+
+    function setScrubbing(on) {
+      fill.classList.toggle('is-scrubbing', on);
+      thumb.classList.toggle('is-scrubbing', on);
+    }
+
+    seek.addEventListener('pointerdown', () => {
+      pointerDown = true;
+      inputsThisGesture = 0;
+      setScrubbing(false);
+    });
+    seek.addEventListener('pointerup', () => {
+      pointerDown = false;
+      setScrubbing(false);
+    });
+    seek.addEventListener('pointercancel', () => {
+      pointerDown = false;
+      setScrubbing(false);
+    });
+
+    seek.addEventListener('input', () => {
+      if (pointerDown) {
+        inputsThisGesture++;
+        if (inputsThisGesture > 1) setScrubbing(true);
+      }
+      paint();
+    });
+    seek.addEventListener('change', paint);
+    paint();
+  })();
+</script>
+
 <script src="{{ url_for('static', filename='js/music-player.js') }}"></script>
+<script src="{{ url_for('static', filename='js/output-menu.js') }}"></script>

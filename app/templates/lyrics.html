@@ -1,0 +1,283 @@
+{% extends "app_base.html" %}
+
+{% block title %}Music &middot; Lyrics{% endblock %}
+
+{% block content %}
+<main class="stage" id="stage">
+<div class="page-shell music-shell">
+  <a class="back-link mono" href="/media/music">&larr; back to music</a>
+  <h1 class="mono" id="lyrics-heading">lyrics</h1>
+  <p class="dim" id="lyrics-now-playing">Nothing playing.</p>
+
+  <section class="music-section lyrics-page__stage">
+    <div class="music-list lyrics-page__body" id="lyrics-page-body">
+      <p class="filelist__empty">Play something from your library to see its lyrics here.</p>
+    </div>
+  </section>
+</div>
+<div class="music-scroll-spacer" aria-hidden="true"></div>
+
+<script>
+// Whatever's playing through this tool's own player (any output —
+// laptop/phone/both) drives this page: poll /media/music/api/status,
+// and whenever the filename changes, load lyrics for it. Lyrics are
+// saved to disk server-side the first time they're fetched (see
+// app/media/lyrics.py), so this is "already downloaded" from then on
+// and needs no internet on repeat visits — only a fresh lookup for a
+// track that's never had lyrics fetched before needs connectivity.
+
+let curFilename = null;
+let curTitle = null;
+let curPositionSec = null;
+let curPlaying = false;
+let lyricsState = 'idle';   // idle | loading | error | ok
+let lyricsData = null;
+let lyricsError = '';
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function render() {
+  const nowEl = document.getElementById('lyrics-now-playing');
+  const el = document.getElementById('lyrics-page-body');
+
+  if (!curFilename) {
+    nowEl.textContent = 'Nothing playing.';
+    el.innerHTML = '<p class="filelist__empty">Play something from your library to see its lyrics here.</p>';
+    return;
+  }
+
+  nowEl.textContent = `Now playing: ${curTitle || curFilename}`;
+
+  if (lyricsState === 'loading') {
+    el.innerHTML = '<p class="dim">Looking up lyrics&hellip;</p>';
+    return;
+  }
+  if (lyricsState === 'error') {
+    el.innerHTML = `
+      <p class="dim">${escapeHtml(lyricsError)}</p>
+      <button class="btn btn--sm btn--ghost" style="margin-top:12px;" onclick="loadLyricsFor(curFilename)">Retry</button>
+    `;
+    return;
+  }
+  if (!lyricsData) {
+    el.innerHTML = '';
+    return;
+  }
+
+  if (lyricsData.synced && lyricsData.timed_lyrics && lyricsData.timed_lyrics.length) {
+    const renderLines = withGapMarkers(lyricsData.timed_lyrics);
+    const lines = renderLines.map((line, i) => {
+      // --i drives the staggered fade/slide-in entrance defined in
+      // music-tool.css; capped so a long lyric sheet doesn't leave
+      // late lines waiting ages to appear.
+      const delayIdx = Math.min(i, 24);
+      if (line.gap) {
+        return `
+          <div class="lyrics-line lyrics-gap" data-idx="${i}" data-start="${line.start_ms}" data-end="${line.end_ms ?? ''}" style="--i:${delayIdx}">
+            <span class="lyrics-gap__note" aria-hidden="true">&#9834;</span><span class="lyrics-gap__note" aria-hidden="true">&#9834;</span><span class="lyrics-gap__note" aria-hidden="true">&#9834;</span>
+          </div>
+        `;
+      }
+      return `
+        <div class="lyrics-line" data-idx="${i}" data-start="${line.start_ms}" data-end="${line.end_ms ?? ''}" style="--i:${delayIdx}">${escapeHtml(line.text)}</div>
+      `;
+    }).join('');
+    el.innerHTML = `<div class="lyrics-body lyrics-body--timed" id="lyrics-lines">${lines}</div>`;
+    updateHighlight();
+  } else {
+    // No timestamps came back for this track — still render line-by-line
+    // with the exact same markup/classes as the timed view (just without
+    // data-start/end, so nothing ever gets marked .is-active). That's what
+    // keeps it visually consistent with synced lyrics instead of falling
+    // back to a plain, dim, monospace text block.
+    const rawLines = (lyricsData.plain_lyrics || 'No lyrics text found.').split('\n');
+    const lines = rawLines.map((text, i) => {
+      const delayIdx = Math.min(i, 24);
+      const trimmed = text.trim();
+      if (!trimmed) return `<div class="lyrics-line lyrics-line--blank" style="--i:${delayIdx}">&nbsp;</div>`;
+      return `<div class="lyrics-line lyrics-line--plain" style="--i:${delayIdx}">${escapeHtml(text)}</div>`;
+    }).join('');
+    el.innerHTML = `<div class="lyrics-body lyrics-body--plain">${lines}</div>`;
+  }
+}
+
+// Long instrumental stretch — no lyric line for at least this long —
+// gets a pulsing music-note marker instead of empty space.
+const GAP_THRESHOLD_MS = 7000;
+
+// Turns the raw timed_lyrics array into a render list that also
+// includes synthetic {gap: true} entries wherever two lines are far
+// enough apart in time that nothing would otherwise show on screen.
+function withGapMarkers(timedLyrics) {
+  const out = [];
+  let prevEnd = 0;
+  for (const line of timedLyrics) {
+    const start = line.start_ms;
+    if (typeof start === 'number' && start - prevEnd >= GAP_THRESHOLD_MS) {
+      out.push({ gap: true, start_ms: prevEnd, end_ms: start });
+    }
+    out.push({ gap: false, text: line.text, start_ms: start, end_ms: line.end_ms });
+    if (typeof line.end_ms === 'number') prevEnd = line.end_ms;
+    else if (typeof start === 'number') prevEnd = start;
+  }
+  return out;
+}
+
+function updateHighlight() {
+  if (!lyricsData || !lyricsData.synced || curPositionSec == null) return;
+  const container = document.getElementById('lyrics-lines');
+  if (!container) return;
+  // Nudge the highlight ~500ms ahead of the raw playback position —
+  // reads more naturally than waiting for the exact timestamp to hit.
+  const LEAD_MS = 500;
+  const positionMs = curPositionSec * 1000 + LEAD_MS;
+  let activeEl = null;
+  const lines = Array.from(container.querySelectorAll('.lyrics-line'));
+  lines.forEach(lineEl => {
+    const start = Number(lineEl.dataset.start);
+    const end = lineEl.dataset.end !== '' ? Number(lineEl.dataset.end) : Infinity;
+    const isActive = !isNaN(start) && positionMs >= start && positionMs < end;
+    lineEl.classList.toggle('is-active', isActive);
+    if (isActive) activeEl = lineEl;
+  });
+  if (!activeEl || !curPlaying) return; // paused, or nothing active yet — leave the viewport alone
+
+  // Only auto-scroll while the upcoming lyric is already visible. If
+  // the person has scrolled away — reading ahead, or rereading an
+  // earlier bit — the next line to light up won't be on screen, and
+  // we leave the scroll position alone instead of yanking it back.
+  // Auto-follow simply resumes once they scroll back near where
+  // playback actually is.
+  const idx = lines.indexOf(activeEl);
+  const nextEl = lines[idx + 1] || activeEl;
+  if (isRoughlyInViewport(nextEl)) {
+    activeEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+}
+
+function isRoughlyInViewport(el) {
+  const rect = el.getBoundingClientRect();
+  // The player bar overlaps the bottom of the viewport, so give a bit
+  // of margin there rather than using the raw window edge.
+  const bottomMargin = 90;
+  return rect.bottom > 0 && rect.top < (window.innerHeight - bottomMargin);
+}
+
+function seekToLine(el) {
+  const start = Number(el.dataset.start);
+  if (isNaN(start) || typeof window.seekTo !== 'function') return;
+  window.seekTo(start / 1000);
+}
+
+// Load whatever's already saved for this track first (works fully
+// offline — it's just a local file read on the server). Only falls
+// through to a fresh network lookup if nothing's saved yet.
+async function loadLyricsFor(filename) {
+  lyricsState = 'loading';
+  lyricsData = null;
+  lyricsError = '';
+  render();
+
+  try {
+    const res = await fetch('/media/music/api/lyrics/' + encodeURIComponent(filename));
+    const data = await res.json();
+    if (data.status === 'ok') {
+      lyricsData = data.lyrics;
+      lyricsState = 'ok';
+      render();
+      return;
+    }
+  } catch (err) {
+    // fall through to a fresh lookup below
+  }
+
+  let title = curTitle, uploader = '';
+  try {
+    const libRes = await fetch('/media/music/api/library');
+    const libData = await libRes.json();
+    const track = (libData.tracks || []).find(t => t.filename === filename);
+    if (track) { title = track.title; uploader = track.uploader || ''; }
+  } catch (err) {
+    // no library reachable (offline) — fall back to whatever title status gave us
+  }
+
+  try {
+    const res = await fetch('/media/music/api/lyrics/' + encodeURIComponent(filename), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, uploader }),
+    });
+    const data = await res.json();
+    if (data.status === 'ok') {
+      lyricsData = data.lyrics;
+      lyricsState = 'ok';
+    } else {
+      lyricsState = 'error';
+      lyricsError = navigator.onLine ? (data.message || 'No lyrics found.') : 'No lyrics found offline.';
+    }
+  } catch (err) {
+    lyricsState = 'error';
+    lyricsError = navigator.onLine ? 'Lyrics lookup failed.' : 'No lyrics found offline.';
+  }
+  render();
+}
+
+async function tick() {
+  if (document.hidden) return;
+  let status;
+  const fetchStartedAt = performance.now();
+  try {
+    const res = await fetch('/media/music/api/status');
+    status = await res.json();
+  } catch (err) {
+    return; // transient — try again next tick
+  }
+  const rttMs = performance.now() - fetchStartedAt;
+
+  // Laptop status is near-real-time (same request that reports it),
+  // but phone status is relayed: the phone tab only posts its position
+  // every ~2s, plus whatever the phone->server and server->here trips
+  // add on top. If it's still playing, nudge the position forward by
+  // that total lag so we're highlighting where the song actually is
+  // now, not where the phone said it was a couple seconds ago.
+  let positionSec = status.position;
+  if (status.source === 'phone' && status.playing && positionSec != null) {
+    const lagMs = (status.report_age_ms || 0) + rttMs / 2;
+    positionSec += lagMs / 1000;
+  }
+  curPositionSec = positionSec;
+
+  curPlaying = !!status.playing;
+
+  if (status.filename !== curFilename) {
+    curFilename = status.filename;
+    curTitle = status.title;
+    if (curFilename) loadLyricsFor(curFilename);
+    else { lyricsData = null; lyricsState = 'idle'; render(); }
+  } else if (lyricsData && lyricsData.synced) {
+    // updateHighlight() itself only scrolls when curPlaying is true, so
+    // resuming after a pause naturally snaps back to the live line, and
+    // scrolling around while paused is left completely alone.
+    updateHighlight();
+  }
+}
+
+tick();
+setInterval(tick, 1000);
+
+document.getElementById('lyrics-page-body').addEventListener('click', e => {
+  const line = e.target.closest('.lyrics-line[data-start]');
+  if (line) seekToLine(line);
+});
+</script>
+</main>
+{% endblock %}
+
+{% block player_bar %}{% include "_player_bar.html" %}{% endblock %}

@@ -22,12 +22,11 @@
 <div class="music-scroll-spacer" aria-hidden="true"></div>
 <div class="music-toasts" id="music-toasts" aria-live="polite"></div>
 
-{% include "_player_bar.html" %}
-
 <script>
 // This page reuses the shared window.library / loadLibrary / playTrack
-// API owned by static/js/music-player.js (loaded via _player_bar.html
-// above) rather than duplicating any playback logic — see music.html
+// API owned by static/js/music-player.js (loaded via _player_bar.html,
+// included below via the player_bar block) rather than duplicating any
+// playback logic — see music.html
 // for the fuller library view this is modeled on.
 
 function escapeHtml(str) {
@@ -175,3 +174,5 @@ window.onLibraryLoaded = function() {
 };
 </script>
 {% endblock %}
+
+{% block player_bar %}{% include "_player_bar.html" %}{% endblock %}

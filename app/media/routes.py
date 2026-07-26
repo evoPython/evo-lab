@@ -10,7 +10,7 @@ from flask import (
 
 from app.core.security import require_personal_device
 from app.core.notify import notify
-from app.media import stream, laptop_stream, music_library, music_search, music_player, playlists
+from app.media import stream, laptop_stream, music_library, music_search, music_player, playlists, lyrics
 from app.niri import client as niri_client
 from app.controls import media_keys
 
@@ -25,6 +25,19 @@ media = Blueprint("media", __name__, url_prefix="/media")
 # so a fresh server start never yanks control away from something that
 # (for all we know) had been playing before we ever looked.
 _ext_was_playing = None
+
+# "Phone" output plays through a client-side <audio> tag in whichever
+# browser tab picked it — there's no laptop process for the server to
+# poll, unlike our own mpv instance. So that tab periodically POSTs its
+# own position/playing state here instead, and music_status() below
+# falls back to it (while fresh) whenever our own mpv has nothing
+# loaded, so every other tab/device/page (the lyrics page included)
+# has something to poll regardless of which output mode is active.
+_phone_status = {
+    "filename": None, "title": None, "playing": False,
+    "position": None, "duration": None, "updated_at": 0.0,
+}
+_PHONE_STATUS_TTL = 5  # seconds a phone report is trusted before treating it as stale
 
 # In-memory tracking for background download jobs, polled by the
 # frontend for live MB/speed progress. Small personal-scale tool, so
@@ -183,6 +196,12 @@ def music_artists_page():
     return render_template("artists.html")
 
 
+@media.route("/music/lyrics")
+@require_personal_device
+def music_lyrics_page():
+    return render_template("lyrics.html")
+
+
 @media.route("/music/api/library")
 @require_personal_device
 def music_library_list():
@@ -243,6 +262,7 @@ def music_download():
             with app.app_context():
                 result = music_search.download_mp3(video, music_library.get_music_dir(), progress_cb=on_progress)
                 music_library.add_entry(result["filename"], result["meta"])
+                lyrics.try_fetch_and_save(result["filename"], result["meta"].get("uploader"), result["meta"].get("title"))
                 notify("Remote", f"Downloaded {result['meta'].get('title') or result['filename']}")
             with _download_jobs_lock:
                 _download_jobs[job_id] = {
@@ -316,6 +336,48 @@ def music_update_track(filename):
         return jsonify({"status": "error", "message": "Not found"}), 404
 
 
+@media.route("/music/api/lyrics/<path:filename>")
+@require_personal_device
+def music_lyrics_get(filename):
+    """Load whatever lyrics we already have saved for this track, if any."""
+    data = lyrics.load_lyrics(filename)
+    if data is None:
+        return jsonify({"status": "error", "message": "No lyrics saved"}), 404
+    return jsonify({"status": "ok", "lyrics": data})
+
+
+@media.route("/music/api/lyrics/<path:filename>", methods=["POST"])
+@require_personal_device
+def music_lyrics_fetch(filename):
+    """
+    Look up and save lyrics for a track. Works for any filename that
+    shows up in list_tracks() — including files that were dropped in
+    manually and never went through add_entry, since we fall back to
+    the filename-derived title (and no artist) that list_tracks()
+    already uses for display in that case.
+    """
+    track = next((t for t in music_library.list_tracks() if t["filename"] == filename), None)
+    if track is None:
+        return jsonify({"status": "error", "message": "Not found"}), 404
+
+    data = request.get_json(silent=True) or {}
+    artist = data.get("uploader", track.get("uploader") or "")
+    title = data.get("title", track.get("title"))
+
+    try:
+        result = lyrics.fetch_and_save(filename, artist, title)
+        return jsonify({"status": "ok", "lyrics": result})
+    except lyrics.LyricsError as exc:
+        return jsonify({"status": "error", "message": str(exc)}), 404
+
+
+@media.route("/music/api/lyrics/<path:filename>", methods=["DELETE"])
+@require_personal_device
+def music_lyrics_delete(filename):
+    lyrics.delete_lyrics(filename)
+    return jsonify({"status": "ok"})
+
+
 @media.route("/music/stream/<path:filename>")
 @require_personal_device
 def music_stream(filename):
@@ -335,11 +397,13 @@ def music_play():
     data = request.get_json(silent=True) or {}
     filename = data.get("filename")
     title = data.get("title")
+    start_position = data.get("start_position")
     if not filename:
         return jsonify({"status": "error", "message": "Missing filename"}), 400
+    music_player.ensure_watchdog_started(current_app._get_current_object())
     _yield_external_to_local()
     try:
-        music_player.play(filename, title=title)
+        music_player.play(filename, title=title, start_position=start_position)
         notify("Remote", f"Now playing: {title or filename}")
         return jsonify({"status": "ok"})
     except music_player.PlayerError as exc:
@@ -374,7 +438,41 @@ def music_toggle():
 @media.route("/music/api/stop", methods=["POST"])
 @require_personal_device
 def music_stop():
+    music_player.clear_queue()
     return _music_action(music_player.stop)
+
+
+@media.route("/music/api/queue")
+@require_personal_device
+def music_queue_get():
+    return jsonify({"queue": music_player.get_queue()})
+
+
+@media.route("/music/api/queue", methods=["POST"])
+@require_personal_device
+def music_queue_set():
+    """Called whenever a page starts a queue (an explicit playlist in
+    loop/shuffle mode, or the ambient 'auto' queue for a standalone
+    track) or advances/jumps within one, so every other page sharing
+    this player (e.g. /media/music/lyrics) can see and correctly
+    continue the same queue instead of falling back to plain library
+    order or a fresh random pick."""
+    data = request.get_json(silent=True) or {}
+    tracks = data.get("tracks")
+    mode = data.get("mode")
+    index = data.get("index", 0)
+    label = data.get("label")
+    if not tracks or mode not in ("loop", "shuffle", "auto"):
+        return jsonify({"status": "error", "message": "Invalid queue"}), 400
+    music_player.set_queue(tracks, mode, index, label)
+    return jsonify({"status": "ok"})
+
+
+@media.route("/music/api/queue", methods=["DELETE"])
+@require_personal_device
+def music_queue_clear():
+    music_player.clear_queue()
+    return jsonify({"status": "ok"})
 
 
 @media.route("/music/api/seek", methods=["POST"])
@@ -394,7 +492,58 @@ def music_volume():
 @media.route("/music/api/status")
 @require_personal_device
 def music_status():
-    return jsonify(music_player.status())
+    own = music_player.status()
+    if own.get("filename"):
+        return jsonify({**own, "source": "laptop", "report_age_ms": 0})
+
+    # Nothing loaded in our own mpv instance — expected while output is
+    # phone-only, since switching to it explicitly stops the laptop
+    # copy (see setOutput() in music-player.js). Fall back to the most
+    # recent phone report as long as it's still fresh; a stale one
+    # means that tab stopped reporting (closed, backgrounded, track
+    # ended without a final report landing) and we shouldn't keep
+    # claiming it's still playing.
+    if _phone_status["filename"] and (time.time() - _phone_status["updated_at"]) < _PHONE_STATUS_TTL:
+        # report_age_ms: how old the reported position already was the
+        # moment we answered this request — phone reports are throttled
+        # to ~2s apart plus whatever the phone->server trip took, so the
+        # position we're relaying is always somewhat behind reality.
+        # Consumers (the lyrics page especially) use this to extrapolate
+        # "actually, playback is probably a bit further along than this."
+        age_ms = round((time.time() - _phone_status["updated_at"]) * 1000)
+        return jsonify({
+            "running": True,
+            "playing": _phone_status["playing"],
+            "filename": _phone_status["filename"],
+            "title": _phone_status["title"],
+            "position": _phone_status["position"],
+            "duration": _phone_status["duration"],
+            "volume": None,
+            "source": "phone",
+            "report_age_ms": age_ms,
+        })
+    return jsonify({**own, "source": "laptop", "report_age_ms": 0})
+
+
+@media.route("/music/api/phone_status", methods=["POST"])
+@require_personal_device
+def music_phone_status():
+    """
+    Called every couple of seconds by whichever tab has phone-side
+    <audio> playback going (output mode 'phone' or 'both'), so the
+    rest of the app has something to poll — see the fallback in
+    music_status() above.
+    """
+    data = request.get_json(silent=True) or {}
+    _phone_status.update({
+        "filename": data.get("filename"),
+        "title": data.get("title"),
+        "playing": bool(data.get("playing")),
+        "position": data.get("position"),
+        "duration": data.get("duration"),
+        "updated_at": time.time(),
+    })
+    return jsonify({"status": "ok"})
 
 
 @media.route("/music/api/now_playing")
@@ -525,6 +674,7 @@ def music_download_current():
         result["meta"]["uploader"] = ext["artist"]
 
     music_library.add_entry(result["filename"], result["meta"])
+    lyrics.try_fetch_and_save(result["filename"], result["meta"].get("uploader"), result["meta"].get("title"))
     notify("Remote", f"Downloaded {result['meta'].get('title') or result['filename']}")
 
     return jsonify({
