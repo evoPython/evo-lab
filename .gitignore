@@ -1,51 +1,30 @@
-```
-# Compiled and build artifacts
-*.pyc
+# Python
 __pycache__/
-*.o
-*.obj
-*.class
-*.exe
-*.dll
-*.so
-*.a
-*.out
+*.py[cod]
+*.pyo
 
-# Dependencies
-node_modules/
+# Virtual environments
 venv/
 .venv/
+env/
+
+# Environment secrets
 .env
-.env.local
-.env.*
 
-# Build directories
-dist/
-build/
-target/
-*.egg-info/
+# Flask
+instance/
 
-# Editors
-.vscode/
-.idea/
-*.swp
-*.swo
-
-# Logs and temp files
-*.log
-*.tmp
-
-# Coverage
-.coverage
-coverage/
-htmlcov/
-
-# OS specific
+# OS
 .DS_Store
 Thumbs.db
 
-# Cache directories
-.mypy_cache/
-.pytest_cache/
-.gradle/
-```
+# Logs
+*.log
+
+# Database files (future)
+*.db
+
+# Uploaded files (never commit user data)
+data/uploads/*
+!data/uploads/.gitkeep
+data/*.db
