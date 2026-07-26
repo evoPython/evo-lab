@@ -276,12 +276,18 @@
     });
     el.addEventListener('play', () => {
       if (el !== activePhoneAudio()) return;
-      document.getElementById('np-toggle').innerHTML = '&#10074;&#10074;';
+      const playIcon = document.querySelector('#np-toggle .play-icon');
+      const pauseIcon = document.querySelector('#np-toggle .pause-icon');
+      if (playIcon) playIcon.style.display = 'none';
+      if (pauseIcon) pauseIcon.style.display = '';
       reportPhoneStatus(true);
     });
     el.addEventListener('pause', () => {
       if (el !== activePhoneAudio()) return;
-      document.getElementById('np-toggle').innerHTML = '&#9654;';
+      const playIcon = document.querySelector('#np-toggle .play-icon');
+      const pauseIcon = document.querySelector('#np-toggle .pause-icon');
+      if (playIcon) playIcon.style.display = '';
+      if (pauseIcon) pauseIcon.style.display = 'none';
       reportPhoneStatus(true);
     });
     el.addEventListener('ended', () => {
@@ -431,7 +437,10 @@
     if (dl) dl.style.display = 'none';
     document.getElementById('np-title').textContent = title || filename;
     document.getElementById('np-artist').textContent = uploader || '';
-    document.getElementById('np-toggle').innerHTML = '&#10074;&#10074;';
+    const playIcon = document.querySelector('#np-toggle .play-icon');
+    const pauseIcon = document.querySelector('#np-toggle .pause-icon');
+    if (playIcon) playIcon.style.display = 'none';
+    if (pauseIcon) pauseIcon.style.display = '';
 
     startTrackPlayback(filename, title, crossfadingIn);
   }
@@ -514,7 +523,10 @@
   function resetNowPlayingUI() {
     document.getElementById('np-title').textContent = 'Nothing playing';
     document.getElementById('np-artist').textContent = '';
-    document.getElementById('np-toggle').innerHTML = '&#9654;';
+    const playIcon = document.querySelector('#np-toggle .play-icon');
+    const pauseIcon = document.querySelector('#np-toggle .pause-icon');
+    if (playIcon) playIcon.style.display = '';
+    if (pauseIcon) pauseIcon.style.display = 'none';
     seekbar.value = 0;
     document.getElementById('np-position').textContent = '0:00';
     document.getElementById('np-duration').textContent = '0:00';
@@ -772,7 +784,10 @@
       // instead of waiting for a hard stop. Guarded so it only fires
       // once per track (reset in playTrack()).
       if (maybeProactiveAdvance(s.duration, s.position || 0)) return;
-      document.getElementById('np-toggle').innerHTML = s.playing ? '&#10074;&#10074;' : '&#9654;';
+      const playIcon = document.querySelector('#np-toggle .play-icon');
+      const pauseIcon = document.querySelector('#np-toggle .pause-icon');
+      if (playIcon) playIcon.style.display = s.playing ? 'none' : '';
+      if (pauseIcon) pauseIcon.style.display = s.playing ? '' : 'none';
       if (!seeking) {
         if (s.duration) seekbar.max = Math.floor(s.duration);
         seekbar.value = Math.floor(s.position || 0);
@@ -793,7 +808,10 @@
   }
 
   function applyTransportState(s) {
-    document.getElementById('np-toggle').innerHTML = s.playing ? '&#10074;&#10074;' : '&#9654;';
+    const playIcon = document.querySelector('#np-toggle .play-icon');
+    const pauseIcon = document.querySelector('#np-toggle .pause-icon');
+    if (playIcon) playIcon.style.display = s.playing ? 'none' : '';
+    if (pauseIcon) pauseIcon.style.display = s.playing ? '' : 'none';
     if (s.duration) seekbar.max = Math.floor(s.duration);
     seekbar.value = Math.floor(s.position || 0);
     document.getElementById('np-position').textContent = fmtTime(s.position);
@@ -802,6 +820,8 @@
 
   function applyNowPlaying(s) {
     const downloadBtn = document.getElementById('np-download');
+    const lyricsBtn = document.getElementById('np-lyrics');
+    const queueWrap = document.getElementById('music-queue-wrap');
 
     if (s.source === 'music-tool') {
       current = { filename: s.filename, title: s.title };
@@ -809,6 +829,8 @@
       document.getElementById('np-title').textContent = s.title || s.filename;
       document.getElementById('np-artist').textContent = (match && match.uploader) || '';
       if (downloadBtn) downloadBtn.style.display = 'none';
+      if (lyricsBtn) lyricsBtn.style.display = '';
+      if (queueWrap) queueWrap.style.display = '';
       setReadOnlyMode(false);
       applyTransportState(s);
       startStatusPolling();
@@ -823,12 +845,17 @@
         downloadBtn.disabled = false;
         downloadBtn.textContent = 'Download to library';
       }
+      // Hide queue and lyrics buttons for non-local music
+      if (lyricsBtn) lyricsBtn.style.display = 'none';
+      if (queueWrap) queueWrap.style.display = 'none';
       setReadOnlyMode(true);
       applyTransportState(s);
       return;
     }
 
     if (downloadBtn) downloadBtn.style.display = 'none';
+    if (lyricsBtn) lyricsBtn.style.display = 'none';
+    if (queueWrap) queueWrap.style.display = 'none';
     setReadOnlyMode(false);
     resetNowPlayingUI();
   }
