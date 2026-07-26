@@ -771,6 +771,7 @@
 /* ---- queue viewer: playlist or ambient auto-queue, as a popup panel ---- */
 .music-queue {
   position: relative;
+  display: flex;
 }
 .music-queue__panel {
   position: absolute;
