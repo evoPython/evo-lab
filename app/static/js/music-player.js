@@ -829,8 +829,8 @@
       document.getElementById('np-artist').textContent = (match && match.uploader) || '';
       // Local music: show lyrics and queue buttons, hide download
       if (downloadBtn) downloadBtn.style.display = 'none';
-      if (lyricsBtn) lyricsBtn.style.display = '';
-      if (queueWrap) queueWrap.style.display = '';
+      if (lyricsBtn) lyricsBtn.style.removeProperty('display');
+      if (queueWrap) queueWrap.style.removeProperty('display');
       setReadOnlyMode(false);
       applyTransportState(s);
       startStatusPolling();
